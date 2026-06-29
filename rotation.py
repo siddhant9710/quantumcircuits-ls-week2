@@ -1,4 +1,5 @@
 import numpy as np
+from dataclasses import dataclass
 
 # Use a single complex dtype for numpy everywhere.
 DTYPE = np.complex128
@@ -12,7 +13,7 @@ H = INV_SQRT2 * np.array([[1, 1], [1, -1]], dtype=DTYPE)
 LAMBDA_PI = np.arccos((1.0 + INV_SQRT2) / 2.0)
 TWO_PI = 2.0 * np.pi
 
-
+@dataclass
 class Bloch:
     """Axis-angle (Bloch) form of a 2x2 unitary G:
 
@@ -27,16 +28,42 @@ class Bloch:
     theta: float  # rotation angle
 
 
+
 def to_bloch(g: np.ndarray) -> Bloch:
     """Recover the Bloch form (alpha, n, theta) of a 2x2 unitary `g`."""
-    raise NotImplementedError("to_bloch is not implemented yet")
-
+    alpha = 0.5 * np.angle(np.linalg.det(g))
+    su2 = g * np.exp(-1j * alpha) #now det of this matrix is 1
+    cos_half = np.real(np.trace(su2)) / 2
+    cos_half = np.clip(cos_half, -1.0, 1.0) #if by mistake floating point error makes cos go out of range
+    theta = 2 * np.arccos(cos_half)
+    s = np.sin(theta / 2)
+        if np.isclose(s, 0):
+        axis = np.array([1.0, 0.0, 0.0]) #arbitrary
+    else:
+    nx = -np.imag(su2[0,1]) / s 
+    ny = -np.real(su2[0,1]) / s
+    nz = -np.imag(su2[0,0]) / s
+    axis = np.array([nx, ny, nz])
+    axis = axis / np.linalg.norm(axis) #if by mistake floating point error makes |n| close to 1 but not 1
+    return Bloch(alpha, axis, theta)
 
 # n1, n2 are two orthogonal Bloch-sphere axes (n1 . n2 == 0)
 # TODO: fill in the two orthogonal rotation axes (each a length-3
 # unit vector [x, y, z])
-n1 = np.array([np.nan, np.nan, np.nan])
-n2 = np.array([np.nan, np.nan, np.nan])
+cot = 1 / np.tan(np.pi / 8)
+n1 = np.array([
+    -cot,
+    1.0,
+    cot
+])
+n1 /= np.linalg.norm(n1)
+
+n2 = np.array([
+    1 / np.sqrt(2),
+    np.sqrt(2) * cot,
+    -1 / np.sqrt(2)
+])
+n2 /= np.linalg.norm(n2)
 
 # frame derived from the axes (given)
 # take the dot product of the Bloch axis with these
@@ -54,7 +81,32 @@ def n1n2n1_angles(b: Bloch) -> tuple[float, float, float, float]:
     the orthonormal frame defined above. Returns (alpha, beta, gamma, global_phase).
     """
     # TODO(student): implement using the steps above.
-    raise NotImplementedError("n1n2n1_angles is not implemented yet")
+    x = np.dot(b.n, a1)
+    y = np.dot(b.n, a2)
+    z = np.dot(b.n, a3)
+    sin_phi = np.sin(b.theta)
+    cos_phi = np.cos(b.theta)
+
+    cos_beta = np.sqrt(cos_phi**2 + (x * sin_phi)**2)
+    cos_beta = np.clip(cos_beta, -1.0, 1.0)
+
+    beta = np.arccos(cos_beta)
+    sin_beta = np.sin(beta)
+
+    sum_angle = np.arctan2(
+        -(x * sin_phi),
+        cos_phi
+    )
+
+    diff_angle = np.arctan2(
+        z * sin_phi,
+        -(y * sin_phi)
+    )
+
+    alpha = 0.5 * (sum_angle - diff_angle)
+    gamma = 0.5 * (sum_angle + diff_angle)
+
+    return alpha, beta, gamma, b.alpha
 
 
 def approx_angle_with_tolerance(angle: float, tolerance: float) -> int:
@@ -70,7 +122,20 @@ def approx_angle_with_tolerance(angle: float, tolerance: float) -> int:
         min(|a - b|, TWO_PI - |a - b|) (so 0.01 and 2*pi - 0.01 count as close).
     """
     # TODO(student): implement using the hint above.
-    raise NotImplementedError("approx_angle_with_tolerance is not implemented yet")
+        angle = angle % TWO_PI
+
+    k = 1
+    while True:
+
+        candidate = (k * LAMBDA_PI) % TWO_PI
+
+        distance = abs(candidate - angle)
+        distance = min(distance, TWO_PI - distance)
+
+        if distance <= tolerance:
+            return k
+
+        k += 1
 
 
 def decompose_2x2(u: np.ndarray, tolerance: float) -> tuple[int, int, int]:
@@ -100,4 +165,12 @@ def decompose_2x2(u: np.ndarray, tolerance: float) -> tuple[int, int, int]:
       3. Return (k, l, m).
     """
     # TODO(student): implement using the steps above.
-    raise NotImplementedError("decompose_2x2 is not implemented yet")
+        bloch = to_bloch(u)
+
+    alpha, beta, gamma, _ = n1n2n1_angles(bloch)
+
+    k = approx_angle_with_tolerance(alpha, tolerance)
+    l = approx_angle_with_tolerance(beta, tolerance)
+    m = approx_angle_with_tolerance(gamma, tolerance)
+
+    return k, l, m
