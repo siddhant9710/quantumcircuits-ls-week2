@@ -20,6 +20,12 @@ Z = np.array([
         [1, 0],
         [0, -1]
     ], dtype=DTYPE)
+
+T = np.array([
+    [1,0],
+    [0,np.exp(1j*np.pi/4)]
+], dtype=DTYPE)
+
 # LAMBDA_PI is the base rotation angle realized by the H/T building blocks:
 # cos(LAMBDA_PI) = cos^2(pi/8) = (1 + 1/sqrt2)/2. Because LAMBDA_PI / (2 pi) is
 # irrational, the multiples {k * LAMBDA_PI mod 2 pi} densely fill [0, 2 pi).
